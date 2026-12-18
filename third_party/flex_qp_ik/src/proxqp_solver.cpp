@@ -1,21 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// =============================================================================
 // 文件：proxqp_solver.cpp
-// 包角色：QpSolver 的 ProxQP（proxsuite）后端实现
 //
-// 两处**必须**遵守的 ProxSuite 约束（实测确认，违反会抛异常而非静默出错）：
-//   1) H 必须**逐位对称**。Model::is_valid 用
-//      `H.isApprox(H.transpose(), machine_epsilon)` 判定，相对容差 2.2e-16，
-//      即"双边同一累加顺序"级别。下三角置零、或 1e-8 量级的不对称，都会直接抛
-//      std::invalid_argument。故本后端在装配前显式对称化。
-//   2) 装配用 box_constraints=true 的 init/update 重载（本包所有约束都是简单边界，
-//      正好走 ProxQP 的 box 快路径）。l_box/u_box 允许 nullopt。
-//
-// ★ 实时安全：ProxSuite 用异常报错。本后端的 solve() 全程 try/catch，把异常转成
-//   kNumericalError 返回，**绝不向 200 Hz 定时器回调抛出**——上层设计原则是
-//   "宁可停住也不跳变"，不允许求解器异常打断控制回路。
-// =============================================================================
+// ProxQP 后端。
+// ProxSuite 要求 H 逐位对称；solve() 前显式对称化。
+// 所有异常在 solve() 内转为 kNumericalError，不向调用方抛出。
+// 热启动路径每次 update 刷新预处理器。
 
 #include "flex_qp_ik/proxqp_solver.hpp"
 
@@ -162,9 +152,7 @@ QpResult ProxQpSolver::solve(const QpProblem & problem)
     return out;
   }
 
-  // ★ H 显式对称化。数学上 H 本就是对称的（JᵀWJ，W 为对角），但 Eigen 的浮点
-  //   结果是否**逐位**对称取决于内部累加顺序，属"碰巧成立"；而 ProxSuite 的判据
-  //   是机器精度的相对容差，一旦不成立就抛异常。这里花 n² 次运算换掉整类风险。
+  // ProxSuite 要求 H 逐位对称；显式对称化。
   impl_->h_sym.noalias() = 0.5 * (problem.H + problem.H.transpose());
 
   try {
@@ -183,16 +171,7 @@ QpResult ProxQpSolver::solve(const QpProblem & problem)
       impl_->qp->init(H, g, A, b, C, l, u, l_box, u_box);
       impl_->warmed_up = true;
     } else {
-      // ★ 更新预处理器。
-      //
-      // 一度为了省时间传 false（理由是"200 Hz 下 H 每帧只缓慢变化"）——那个假设
-      // 在**伺服**下成立，在**一次性求解**下完全不成立：位姿遍历里每次求解的构型
-      // 都不同，J 变化剧烈，冻结的首帧预处理器不再适用。MuJoCo 遍历实测暴露：
-      // 首步即败的比例随增益单调暴涨（步长 3e-2 时 142/400，步长 1e-2 时
-      // 360/400），且 QP 状态出现 primal_infeasible —— 而 box 约束经中点保护后
-      // **恒为可行**，primal infeasible 在精确算术下不可能，只能是数值退化。
-      //
-      // 代价可忽略：n=7~14 的稠密问题，预处理是 O(n³)，远小于一次求解本身。
+      // 每帧刷新预处理器；冻结首帧预处理器在构型变化大时会数值退化。
       impl_->qp->update(H, g, A, b, C, l, u, l_box, u_box, /*update_preconditioner=*/true);
     }
     impl_->qp->solve();
@@ -205,7 +184,7 @@ QpResult ProxQpSolver::solve(const QpProblem & problem)
     out.setup_time_us = impl_->settings.compute_timings ? info.setup_time : 0.0;
     out.solve_time_us = impl_->settings.compute_timings ? info.solve_time : 0.0;
     out.primal_infeasible_count = (out.status == QpStatus::kPrimalInfeasible) ? 1 : 0;
-    // 撞上限单独标出来：语义是"算力不够没算完"，与"问题无解"完全不同。
+    // 单独标记迭代上限：与"问题不可行"区分。
     out.hit_iteration_cap = (out.status == QpStatus::kMaxIterations);
   } catch (const std::exception &) {
     // 求解器异常不得穿出实时回路。作废热启动状态，下一帧重新冷启动，

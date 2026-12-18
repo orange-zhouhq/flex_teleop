@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// =============================================================================
 // 文件：qp_solver.hpp
-// 包角色：L0 层 QP 求解器抽象（仅 Eigen，无 ROS、无具体后端）
 //
-// 存在的意义：把**求解器选型**挡在接口后面。上层（FlexQpIk / 未来的双臂协调层）
-// 只认 QpSolver，换 ProxQP / OSQP / qpOASES / 自研都不影响上层代码。
+// QpSolver 抽象接口。上层只依赖本接口，后端可为 ProxQP 等。
 //
-// 约定（**热启动是 200 Hz 回路能跑到 μs 级的关键**）：
-//   - 同一个 solver 实例**串行复用**，尺寸在 init 后固定；
-//   - solve() 内部保留上一次解作为热启动初值；
-//   - 需要冷启动时显式调 reset()，或重新 init()。
-// =============================================================================
+// 约定：
+//   - 同一实例串行复用，尺寸在 init 后固定；
+//   - solve() 保留上一次解作为热启动；
+//   - 冷启动调用 reset() 或重新 init()。
 
 #ifndef FLEX_QP_IK__QP_SOLVER_HPP_
 #define FLEX_QP_IK__QP_SOLVER_HPP_
@@ -45,7 +41,7 @@ const char * toString(QpStatus status);
 ///        l ≤ C x ≤ u            （m_in 行）
 ///        l_box ≤ x ≤ u_box      （n 行）
 ///
-/// 空约束一律用 **0 行或 0 列**的矩阵表示，不用 NaN 哨兵——各后端对 NaN 的
+/// 空约束用 0 行或 0 列矩阵表示，不用 NaN，各后端对 NaN 的
 /// 处理不一致，用空矩阵语义唯一。
 struct QpProblem
 {
@@ -77,11 +73,11 @@ struct QpResult
   double solve_time_us{0.0};
   /// 迭代中观察到原问题不可行的次数，用于区分"一直不可行"与"偶发数值抖动"。
   int primal_infeasible_count{0};
-  /// **是否撞上迭代上限**（`kMaxIterations`）。
+  /// 是否撞上迭代上限（`kMaxIterations`）。
   ///
-  /// ★ 这是"这一帧没跟上"的最直接指标：撞上限意味着求解器在给定算力内没算完，
-  ///   不是问题无解。对伺服而言它会导致该帧走"保持"，所以调用方应当**统计它的
-  ///   发生率**——上实机验证实时性时，这个计数比耗时更能说明问题。
+  ///  这是"这一帧没跟上"的最直接指标：撞上限意味着求解器在给定算力内没算完，
+  ///   不是问题无解。对伺服而言它会导致该帧走"保持"，所以调用方应当统计它的
+  ///   发生率。
   bool hit_iteration_cap{false};
 };
 
@@ -108,7 +104,7 @@ public:
 };
 
 /// 按名字构造后端。当前支持 "proxqp"（大小写不敏感）。
-/// 未知名字抛 std::invalid_argument——配置错误应当立即暴露，不静默降级。
+/// 未知名字抛 std::invalid_argument。
 std::unique_ptr<QpSolver> makeQpSolver(const std::string & backend);
 
 /// 当前编译进本包的后端名列表（供 yaml 校验与日志打印）。

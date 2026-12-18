@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// =============================================================================
 // 文件：srs_dh_model.cpp
-// 包角色：SrsDhModel 成员实现——标准 DH FK 与 q↔theta 映射
 //
 // 本实现属于 S-R-S 7DOF 臂栈的几何执行层：
 //   1) 用 internal::dhMatrix 按标准 DH 公式串联七节连杆；
@@ -11,7 +9,6 @@
 //   4) jacobianDh / jacobianMoveItQ 复用同一条链累乘产出 6×7 几何雅可比。
 //
 // 所有数值来自构造时的 SrsGeometry；此处无硬编码连杆长度。
-// =============================================================================
 
 #include "srs_dh_model/srs_dh_model.hpp"
 
@@ -114,8 +111,8 @@ Eigen::Matrix<double, 6, kArmDoF> SrsDhModel::jacobianMoveItQ(
   const Eigen::Matrix4d T_flange = internal::accumulateDhChain(
     moveitQToDhTheta(q_moveit), geometry_.alpha, geometry_.a, geometry_.d, axes);
 
-  // ① 参考点必须取 **link7 原点**（= T_flange · T_dh_flange_link7 的平移），而不是
-  //    法兰原点——两者线速度相差 ω × (T_dh_flange_link7 的平移)。取错会得到一个
+  // ① 参考点必须取 link7 原点（= T_flange · T_dh_flange_link7 的平移），而不是
+  //    法兰原点，两者线速度相差 ω × (T_dh_flange_link7 的平移)。取错会得到一个
   //    "位姿能对上、但速度对不上"的雅可比，在 T_dh_flange_link7 非单位阵时暴露。
   const Eigen::Matrix4d T_link7_dh_base = T_flange * geometry_.T_dh_flange_link7.matrix();
   Eigen::Matrix<double, 6, kArmDoF> J =

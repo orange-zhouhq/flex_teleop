@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// =============================================================================
 // 文件：rotation_utils.hpp
-// 包角色：SO(3) 对数映射与向量限幅（header-only，仅 Eigen）
 //
-// 为什么单独成文件：**姿态误差的参考系约定是 IK 里最容易踩的坑**。
-//   - jacobianMoveItQ 的 ω 是**空间**角速度，即与 log(R_tgt · R_curᵀ) 同系；
-//   - 若这里返回体坐标系形式 log(R_curᵀ · R_tgt)，结果不会报错，只会表现为
-//     "越接近目标转得越怪"，且偏差随姿态差增大而增大。
-//   所以这一层单独实现、单独测，并在命名与注释里钉死约定。
-// =============================================================================
+// 姿态误差参考系约定。
+// jacobianMoveItQ 的 ω 是空间角速度，与 log(R_tgt · R_curᵀ) 同系；
+// 体坐标系形式 log(R_curᵀ · R_tgt) 在姿态差大时会产生错误转向。
 
 #ifndef FLEX_QP_IK__ROTATION_UTILS_HPP_
 #define FLEX_QP_IK__ROTATION_UTILS_HPP_
@@ -25,9 +20,9 @@ namespace flex_qp_ik
 /// sinθ 的判零阈值。低于它认为 R 近似为 ±I（θ ≈ 0 或 θ ≈ π），需走特判分支。
 inline constexpr double kSinThetaEps = 1e-12;
 
-/// SO(3) 对数映射：由旋转矩阵取**旋转向量**（轴×角，rad）。
+/// SO(3) 对数映射：由旋转矩阵取旋转向量（轴×角，rad）。
 ///
-/// 参考系约定：返回的是 **R 所在参考系下的空间旋转向量**。若 R = R_tgt · R_curᵀ，
+/// 参考系约定：返回的是 R 所在参考系下的空间旋转向量。若 R = R_tgt · R_curᵀ，
 /// 则返回向量可直接与 `SrsDhModel::jacobianMoveItQ` 的角速度行相加/相减。
 ///
 /// 数值处理（θ → 0 与 θ → π 两个退化点都要稳）：
@@ -36,7 +31,7 @@ inline constexpr double kSinThetaEps = 1e-12;
 ///   - `s = vee((R − Rᵀ)/2) = sinθ · axis` 在任意角度都稳定，常规路径用
 ///     `s · (θ/‖s‖)` 还原（θ→0 时比值 → 1）。
 ///   - θ ≈ π 时 s → 0，轴方向改从 `R + I` 恢复（该矩阵此时半正定、秩 1，
-///     其主列即轴方向，只差一个正负号——π 附近符号本就病态，取正即可）。
+///     其主列即轴方向，只差一个正负号；π 附近取正。
 inline Eigen::Vector3d rotationVector(const Eigen::Matrix3d & R)
 {
   const Eigen::Vector3d s(

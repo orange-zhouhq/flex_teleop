@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// =============================================================================
 // 文件：srs_geometry.hpp
-// 包角色：S-R-S 7-DOF 手臂的标准 DH 几何与关节映射数据定义
 //
 // 在整机规划栈中，本文件描述“几何真相源”的数据结构：
 //   - 连杆 DH 参数 (a, alpha, d) 与关节限位 (lower, upper) 全部由上层配置注入；
@@ -12,7 +10,6 @@
 //
 // 完整模型系正运动学链（列向量右乘）：
 //   T_model_link7 = T_tc_link_dh_base * Π_{i=0..6} DH(θ_i) * T_dh_flange_link7
-// =============================================================================
 
 #ifndef SRS_DH_MODEL__SRS_GEOMETRY_HPP_
 #define SRS_DH_MODEL__SRS_GEOMETRY_HPP_

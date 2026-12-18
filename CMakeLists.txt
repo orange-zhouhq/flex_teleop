@@ -14,6 +14,8 @@ add_library(flex_teleop_core
   core/src/interpolator.cpp
   core/src/joint_interpolator.cpp
   core/src/teleop_core.cpp
+  core/src/end_effector_admittance.cpp
+  core/src/payload_gravity_compensator.cpp
 )
 target_include_directories(flex_teleop_core PUBLIC core/include)
 target_compile_options(flex_teleop_core PRIVATE -Wall -Wextra -Wpedantic)
@@ -28,6 +30,16 @@ add_executable(test_teleop_core tests/test_teleop_core.cpp)
 target_link_libraries(test_teleop_core PRIVATE flex_teleop_core)
 target_compile_options(test_teleop_core PRIVATE -Wall -Wextra)
 add_test(NAME teleop_core COMMAND test_teleop_core)
+
+add_executable(test_end_effector_admittance tests/test_end_effector_admittance.cpp)
+target_link_libraries(test_end_effector_admittance PRIVATE flex_teleop_core)
+target_compile_options(test_end_effector_admittance PRIVATE -Wall -Wextra)
+add_test(NAME end_effector_admittance COMMAND test_end_effector_admittance)
+
+add_executable(test_payload_gravity_compensator tests/test_payload_gravity_compensator.cpp)
+target_link_libraries(test_payload_gravity_compensator PRIVATE flex_teleop_core)
+target_compile_options(test_payload_gravity_compensator PRIVATE -Wall -Wextra)
+add_test(NAME payload_gravity_compensator COMMAND test_payload_gravity_compensator)
 
 add_executable(flex_teleop_minimal examples/minimal.cpp)
 target_link_libraries(flex_teleop_minimal PRIVATE flex_teleop_core)
@@ -72,6 +84,7 @@ if(FLEX_TELEOP_WITH_QP_IK)
 
   add_library(flex_teleop_qp_ik STATIC
     third_party/flex_qp_ik/src/flex_qp_ik.cpp
+    third_party/flex_qp_ik/src/qp_assembly.cpp
     third_party/flex_qp_ik/src/qp_solver.cpp
     third_party/flex_qp_ik/src/proxqp_solver.cpp
     third_party/flex_qp_ik/src/arm_angle.cpp
@@ -89,6 +102,11 @@ if(FLEX_TELEOP_WITH_QP_IK)
   target_link_libraries(test_qp_backend PRIVATE flex_teleop_qp_ik)
   target_compile_options(test_qp_backend PRIVATE -Wall -Wextra)
   add_test(NAME qp_backend COMMAND test_qp_backend)
+
+  add_executable(test_qp_assembly tests/test_qp_assembly.cpp)
+  target_link_libraries(test_qp_assembly PRIVATE flex_teleop_qp_ik)
+  target_compile_options(test_qp_assembly PRIVATE -Wall -Wextra)
+  add_test(NAME qp_assembly COMMAND test_qp_assembly)
 
   message(STATUS "flex_teleop: QP IK backend enabled")
 endif()

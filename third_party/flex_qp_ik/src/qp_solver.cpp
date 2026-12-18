@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // 文件：qp_solver.cpp
-// 包角色：QpSolver 抽象层的公共实现（状态字符串、数据自检、后端工厂）。
 
 #include "flex_qp_ik/qp_solver.hpp"
 

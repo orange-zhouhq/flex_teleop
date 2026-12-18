@@ -13,6 +13,12 @@ namespace flex_teleop {
 /// 单位阵。
 Pose identity();
 
+/// 4x4 齐次矩阵乘法：A · B。
+Pose poseMultiply(const Pose& A, const Pose& B);
+
+/// 刚体逆：inv(T) = [R^T, -R^T p]。
+Pose poseInverse(const Pose& T);
+
 /// 由位置与四元数构造。
 Pose makePose(const double p[3], const double quat_xyzw[4]);
 

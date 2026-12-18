@@ -22,6 +22,35 @@ Pose identity() {
   return T;
 }
 
+Pose poseMultiply(const Pose& A, const Pose& B) {
+  Pose out{};
+  for (int r = 0; r < 4; ++r) {
+    for (int c = 0; c < 4; ++c) {
+      double sum = 0.0;
+      for (int k = 0; k < 4; ++k) {
+        sum += A.m[r * 4 + k] * B.m[k * 4 + c];
+      }
+      out.m[r * 4 + c] = sum;
+    }
+  }
+  return out;
+}
+
+Pose poseInverse(const Pose& T) {
+  Pose out = identity();
+  for (int r = 0; r < 3; ++r) {
+    for (int c = 0; c < 3; ++c) {
+      out.m[r * 4 + c] = T.m[c * 4 + r];
+    }
+  }
+  for (int r = 0; r < 3; ++r) {
+    out.m[r * 4 + 3] = -(out.m[r * 4 + 0] * T.m[3] +
+                         out.m[r * 4 + 1] * T.m[7] +
+                         out.m[r * 4 + 2] * T.m[11]);
+  }
+  return out;
+}
+
 Pose makePose(const double p[3], const double quat_xyzw[4]) {
   return quaternionToPose(quat_xyzw, p);
 }

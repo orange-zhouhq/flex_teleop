@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// =============================================================================
 // 文件：proxqp_solver.hpp
-// 包角色：QpSolver 的 ProxQP（proxsuite）后端
 //
 // 选型理由：BSD-2 许可（与本源码 BSD-3 兼容）、纯头文件（无运行时 .so，debian
 // 打包只多一个 build_depend）、小规模稠密 QP 是它的主场、热启动友好。
 // 实测 7 DOF 纯 box 约束 QP：首次 init+solve 约 29 μs，热启动平均约 9 μs。
 //
-// ProxSuite 是**纯头文件库**：CMake 里 `proxsuite::proxsuite` 是 INTERFACE target，
+// ProxSuite 是纯头文件库：CMake 里 `proxsuite::proxsuite` 是 INTERFACE target，
 // 不需要链接任何库。本头文件用 Pimpl 把 proxsuite 挡在 .cpp 内，上层不必
 // 引入它的 include 路径。
-// =============================================================================
 
 #ifndef FLEX_QP_IK__PROXQP_SOLVER_HPP_
 #define FLEX_QP_IK__PROXQP_SOLVER_HPP_
@@ -34,7 +31,7 @@ public:
     int max_iterations{100};
     /// 绝对/相对精度容差。
     ///
-    /// 取 1e-6 而非 1e-8：这是**速度级** QP，决策变量是 rad/s，1e-6 rad/s
+    /// 取 1e-6 而非 1e-8：这是速度级 QP，决策变量是 rad/s，1e-6 rad/s
     /// 远低于任何物理意义；而 1e-8 会让求解器在病态问题上耗尽迭代
     /// （MuJoCo 位姿遍历实测出现 PROXQP_MAX_ITER_REACHED 与数值退化）。
     /// 用一点点精度换稳健性，这笔交易划算。
