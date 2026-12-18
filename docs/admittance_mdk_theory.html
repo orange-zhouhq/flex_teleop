@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>导纳控制 M / D / K 与阻尼比交互图解</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --code-foreground: #7dd3fc;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --chart-1: #3b82f6;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --background: #f8fafc;
+        --card: #ffffff;
+        --border: #e2e8f0;
+        --foreground: #0f172a;
+        --muted-foreground: #64748b;
+        --code-foreground: #0369a1;
+        --primary: #2563eb;
+        --primary-foreground: #ffffff;
+        --chart-1: #2563eb;
+        --success: #16a34a;
+        --warning: #d97706;
+        --error: #dc2626;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 sm:p-6">
+  <div class="max-w-5xl mx-auto space-y-5">
+    <!-- 顶部标题与预设 -->
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-lg font-semibold tracking-tight">导纳控制 M / D / K 与阻尼比交互图解</h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-1">
+          方程：M·ẍ + D·ẋ + K·x = F<sub>ext</sub>，阻尼比 ζ = D / (2√(M·K))，自然频率 f<sub>n</sub> = √(K/M) / (2π)
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2 text-xs">
+        <button data-preset="trans" class="preset-btn px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">
+          平动默认 (ζ=0.70)
+        </button>
+        <button data-preset="rot" class="preset-btn px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">
+          转动默认 (ζ=0.99)
+        </button>
+        <button data-preset="under" class="preset-btn px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">
+          强欠阻尼 (ζ=0.25)
+        </button>
+        <button data-preset="over" class="preset-btn px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">
+          过阻尼 (ζ=1.80)
+        </button>
+      </div>
+    </div>
+
+    <!-- 关键指标卡片 -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">阻尼比 ζ</div>
+        <div class="flex items-baseline gap-2 mt-1">
+          <span id="val-zeta" class="text-xl font-semibold font-mono tabular-nums">0.70</span>
+          <span id="badge-regime" class="text-xs px-1.5 py-0.5 rounded font-medium">欠阻尼（最优）</span>
+        </div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">稳态退让 x<sub>∞</sub> = F / K</div>
+        <div id="val-xss" class="text-xl font-semibold font-mono tabular-nums mt-1">2.50 cm</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-0.5">只由 K 决定，与 M/D 无关</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">超调量 M<sub>p</sub></div>
+        <div id="val-mp" class="text-xl font-semibold font-mono tabular-nums mt-1">4.6%</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-0.5">冲过目标后再回弹的幅度</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">自然频率 f<sub>n</sub> / 调节时间</div>
+        <div id="val-fn" class="text-xl font-semibold font-mono tabular-nums mt-1">3.18 Hz</div>
+        <div id="val-ts" class="text-xs text-[var(--muted-foreground)] mt-0.5">稳态时间 ≈ 190 ms</div>
+      </div>
+    </div>
+
+    <!-- 参数滑块 -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+      <label class="space-y-1.5 block">
+        <div class="flex justify-between">
+          <span class="text-[var(--muted-foreground)]">惯量 M（越大越稳重/越慢）</span>
+          <span id="lbl-m" class="font-mono tabular-nums font-medium">2.0</span>
+        </div>
+        <input id="sl-m" type="range" min="0.1" max="10" step="0.1" value="2.0" class="w-full accent-[var(--primary)]" />
+      </label>
+      <label class="space-y-1.5 block">
+        <div class="flex justify-between">
+          <span class="text-[var(--muted-foreground)]">阻尼 D（刹车阻力）</span>
+          <span id="lbl-d" class="font-mono tabular-nums font-medium">56.0</span>
+        </div>
+        <input id="sl-d" type="range" min="0.2" max="200" step="0.2" value="56.0" class="w-full accent-[var(--primary)]" />
+      </label>
+      <label class="space-y-1.5 block">
+        <div class="flex justify-between">
+          <span class="text-[var(--muted-foreground)]">刚度 K（弹簧硬度）</span>
+          <span id="lbl-k" class="font-mono tabular-nums font-medium">800</span>
+        </div>
+        <input id="sl-k" type="range" min="5" max="2500" step="5" value="800" class="w-full accent-[var(--primary)]" />
+      </label>
+      <label class="space-y-1.5 block">
+        <div class="flex justify-between">
+          <span class="text-[var(--muted-foreground)]">阶跃外力 F<sub>ext</sub>（测试激励）</span>
+          <span id="lbl-f" class="font-mono tabular-nums font-medium">20 N</span>
+        </div>
+        <input id="sl-f" type="range" min="0.5" max="60" step="0.5" value="20" class="w-full accent-[var(--primary)]" />
+      </label>
+    </div>
+
+    <!-- 主图区：左阶跃响应曲线 + 右物理弹簧阻尼动画 -->
+    <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+      <!-- 阶跃响应曲线 -->
+      <div class="lg:col-span-3 bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-medium">1. 阶跃响应对比：突然压桌受力后，退让位移 x(t) 怎么走？</h2>
+          <span class="text-xs text-[var(--muted-foreground)]">实线 = 当前参数；虚线 = 典型阻尼比参考</span>
+        </div>
+        <canvas id="step-canvas" class="w-full h-[270px] block"></canvas>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)] pt-1">
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-0.5 bg-[var(--chart-1)]"></span>当前参数</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-0.5 bg-[var(--error)] opacity-60"></span>ζ=0.25 强欠阻尼（来回晃）</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-0.5 bg-[var(--success)] opacity-70"></span>ζ=1.00 临界阻尼（最快无超调）</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-0.5 bg-[var(--warning)] opacity-70"></span>ζ=1.80 过阻尼（慢吞吞发肉）</span>
+        </div>
+      </div>
+
+      <!-- 物理模型动画 -->
+      <div class="lg:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 flex flex-col justify-between space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-medium">2. 物理直觉：质量-弹簧-阻尼</h2>
+          <button id="btn-impulse" class="text-xs px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition">
+            施力 / 撒手
+          </button>
+        </div>
+        <canvas id="anim-canvas" class="w-full h-[230px] block"></canvas>
+        <div class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          <strong class="text-[var(--foreground)]">导纳本质</strong>：在主手目标 <code class="text-[var(--code-foreground)]">T_teleop</code> 和实际下发目标 <code class="text-[var(--code-foreground)]">T_cmd</code> 之间，虚拟挂了一组弹簧 <strong class="text-[var(--foreground)]">K</strong> + 阻尼器 <strong class="text-[var(--foreground)]">D</strong> + 质量块 <strong class="text-[var(--foreground)]">M</strong>。碰桌受力时质量块被推开（退让），松手后弹簧把它拉回原位。
+        </div>
+      </div>
+    </div>
+
+    <!-- 理论速查表 -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+      <h2 class="text-sm font-medium">3. 三个状态 &amp; 调参直觉速查</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div class="p-3 rounded-md border border-[var(--border)] space-y-1">
+          <div class="font-semibold text-[var(--chart-1)]">欠阻尼（0 &lt; ζ &lt; 1）</div>
+          <p class="text-[var(--muted-foreground)]">刹车偏轻，冲过稳态位置后再回弹。</p>
+          <ul class="list-disc pl-4 space-y-0.5 text-[var(--muted-foreground)]">
+            <li><strong class="text-[var(--foreground)]">ζ &lt; 0.4</strong>：明显来回抖动，易和机械臂伺服耦合振荡；</li>
+            <li><strong class="text-[var(--foreground)]">ζ ≈ 0.70（你们平动默认）</strong>：工程黄金点，响应最快且超调仅 ~4.6%，手感干脆。</li>
+          </ul>
+        </div>
+        <div class="p-3 rounded-md border border-[var(--border)] space-y-1">
+          <div class="font-semibold text-[var(--success)]">临界阻尼（ζ = 1）</div>
+          <p class="text-[var(--muted-foreground)]">正好刹住，<strong>不超调前提下最快收敛</strong>。</p>
+          <ul class="list-disc pl-4 space-y-0.5 text-[var(--muted-foreground)]">
+            <li><strong class="text-[var(--foreground)]">ζ ≈ 0.99（你们转动默认）</strong>：手腕转动最怕超调抖动，配在临界阻尼附近最稳妥；</li>
+            <li>公式：<code class="text-[var(--code-foreground)]">D_crit = 2√(M·K)</code>。</li>
+          </ul>
+        </div>
+        <div class="p-3 rounded-md border border-[var(--border)] space-y-1">
+          <div class="font-semibold text-[var(--warning)]">过阻尼（ζ &gt; 1）</div>
+          <p class="text-[var(--muted-foreground)]">刹车太重，像在浓糖浆里推东西。</p>
+          <ul class="list-disc pl-4 space-y-0.5 text-[var(--muted-foreground)]">
+            <li>绝对不会超调振荡，但退让慢、松手回位也慢；</li>
+            <li>遥操里感觉就是<strong>“发肉、发粘、跟手慢”</strong>，只在极易振荡的硬接触场景才考虑。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="overflow-x-auto pt-1">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-1.5 pr-3">参数</th>
+              <th class="py-1.5 pr-3">物理类比</th>
+              <th class="py-1.5 pr-3">调大后的手感</th>
+              <th class="py-1.5">现场调参口诀</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border)]">
+            <tr>
+              <td class="py-1.5 pr-3 font-mono font-medium">K (刚度)</td>
+              <td class="py-1.5 pr-3">弹簧粗细</td>
+              <td class="py-1.5 pr-3">更硬、同样力退让更少（x<sub>∞</sub>=F/K 变小）</td>
+              <td class="py-1.5 text-[var(--muted-foreground)]">先定 K：期望最大力 ÷ 允许最大偏移（如 40N ÷ 0.05m = 800）</td>
+            </tr>
+            <tr>
+              <td class="py-1.5 pr-3 font-mono font-medium">M (惯量)</td>
+              <td class="py-1.5 pr-3">铁块重量</td>
+              <td class="py-1.5 pr-3">抗高频冲击更稳，但启动/回位更慢（f<sub>n</sub> 变低）</td>
+              <td class="py-1.5 text-[var(--muted-foreground)]">再定 M：太小易放大传感器噪声，太大起步发钝（平动常用 1~3 kg）</td>
+            </tr>
+            <tr>
+              <td class="py-1.5 pr-3 font-mono font-medium">D (阻尼)</td>
+              <td class="py-1.5 pr-3">减震器/油液阻力</td>
+              <td class="py-1.5 pr-3">振荡消失，但过大变“糖浆感”</td>
+              <td class="py-1.5 text-[var(--muted-foreground)]">最后配 D：直接套 <code class="text-[var(--code-foreground)]">D = 2·ζ·√(M·K)</code>，平动 ζ=0.7、转动 ζ=1.0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const slM = document.getElementById('sl-m');
+    const slD = document.getElementById('sl-d');
+    const slK = document.getElementById('sl-k');
+    const slF = document.getElementById('sl-f');
+    const stepCanvas = document.getElementById('step-canvas');
+    const animCanvas = document.getElementById('anim-canvas');
+
+    let isRotMode = false;
+    let forceOn = true;
+    let animX = 0, animV = 0;
+
+    function getThemeColors() {
+      const s = getComputedStyle(document.documentElement);
+      const get = (v, fb) => (s.getPropertyValue(v) || '').trim() || fb;
+      return {
+        fg: get('--foreground', '#e5e7eb'),
+        muted: get('--muted-foreground', '#9ca3af'),
+        border: get('--border', '#374151'),
+        card: get('--card', '#1f2937'),
+        c1: get('--chart-1', '#3b82f6'),
+        success: get('--success', '#22c55e'),
+        warning: get('--warning', '#f59e0b'),
+        error: get('--error', '#ef4444'),
+      };
+    }
+
+    // 归一化二阶系统阶跃响应 y(t) / x_ss，给定 ζ 和 ω_n
+    function stepNorm(t, zeta, wn) {
+      if (t <= 0 || wn <= 0) return 0;
+      if (zeta < 0.999) {
+        const wd = wn * Math.sqrt(1 - zeta * zeta);
+        const phi = Math.atan2(Math.sqrt(1 - zeta * zeta), zeta);
+        return 1 - (Math.exp(-zeta * wn * t) / Math.sqrt(1 - zeta * zeta)) * Math.sin(wd * t + phi);
+      } else if (zeta <= 1.001) {
+        return 1 - Math.exp(-wn * t) * (1 + wn * t);
+      } else {
+        const sq = Math.sqrt(zeta * zeta - 1);
+        const s1 = wn * (zeta - sq);
+        const s2 = wn * (zeta + sq);
+        return 1 - (s2 * Math.exp(-s1 * t) - s1 * Math.exp(-s2 * t)) / (s2 - s1);
+      }
+    }
+
+    function getParams() {
+      return {
+        M: parseFloat(slM.value),
+        D: parseFloat(slD.value),
+        K: parseFloat(slK.value),
+        F: parseFloat(slF.value),
+      };
+    }
+
+    function updateReadouts() {
+      const { M, D, K, F } = getParams();
+      const wn = Math.sqrt(K / M);
+      const fn = wn / (2 * Math.PI);
+      const zeta = D / (2 * Math.sqrt(M * K));
+      const xss = F / K;
+
+      document.getElementById('lbl-m').textContent = isRotMode ? `${M.toFixed(2)} kg·m²` : `${M.toFixed(1)} kg`;
+      document.getElementById('lbl-d').textContent = isRotMode ? `${D.toFixed(1)} N·m·s/rad` : `${D.toFixed(1)} N·s/m`;
+      document.getElementById('lbl-k').textContent = isRotMode ? `${K.toFixed(1)} N·m/rad` : `${K.toFixed(0)} N/m`;
+      document.getElementById('lbl-f').textContent = isRotMode ? `${F.toFixed(1)} N·m` : `${F.toFixed(1)} N`;
+
+      document.getElementById('val-zeta').textContent = zeta.toFixed(2);
+      const badge = document.getElementById('badge-regime');
+      const c = getThemeColors();
+      if (zeta < 0.4) {
+        badge.textContent = '强欠阻尼（易振荡）';
+        badge.style.backgroundColor = c.error + '26';
+        badge.style.color = c.error;
+      } else if (zeta < 0.92) {
+        badge.textContent = '欠阻尼（响应快）';
+        badge.style.backgroundColor = c.c1 + '26';
+        badge.style.color = c.c1;
+      } else if (zeta <= 1.08) {
+        badge.textContent = '近似临界阻尼';
+        badge.style.backgroundColor = c.success + '26';
+        badge.style.color = c.success;
+      } else {
+        badge.textContent = '过阻尼（无超调/偏慢）';
+        badge.style.backgroundColor = c.warning + '26';
+        badge.style.color = c.warning;
+      }
+
+      document.getElementById('val-xss').textContent = isRotMode
+        ? `${(xss * 180 / Math.PI).toFixed(2)}° (${xss.toFixed(3)} rad)`
+        : `${(xss * 100).toFixed(2)} cm`;
+
+      const mp = zeta < 1 ? Math.exp(-Math.PI * zeta / Math.sqrt(1 - zeta * zeta)) * 100 : 0;
+      document.getElementById('val-mp').textContent = `${mp.toFixed(1)}%`;
+      document.getElementById('val-fn').textContent = `${fn.toFixed(2)} Hz`;
+
+      // 估算 5% 调节时间
+      let tsMs = 0;
+      const tMax = Math.max(1.0, 12 / (wn * Math.min(zeta, 1.0)));
+      for (let t = tMax; t >= 0; t -= tMax / 400) {
+        if (Math.abs(stepNorm(t, zeta, wn) - 1) > 0.05) {
+          tsMs = t * 1000;
+          break;
+        }
+      }
+      document.getElementById('val-ts').textContent = `95% 收敛时间 ≈ ${Math.round(tsMs)} ms`;
+    }
+
+    function drawStepChart() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = stepCanvas.getBoundingClientRect();
+      stepCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      stepCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const ctx = stepCanvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const W = rect.width, H = rect.height;
+      const c = getThemeColors();
+
+      ctx.clearRect(0, 0, W, H);
+      const padL = 44, padR = 16, padT = 16, padB = 28;
+      const pw = W - padL - padR, ph = H - padT - padB;
+
+      const { M, D, K } = getParams();
+      const wn = Math.sqrt(K / M);
+      const zeta = D / (2 * Math.sqrt(M * K));
+      const tEnd = Math.min(2.5, Math.max(0.4, 14 / wn));
+      const yMax = 1.65;
+
+      const xOf = t => padL + (t / tEnd) * pw;
+      const yOf = y => padT + (1 - y / yMax) * ph;
+
+      // 网格
+      ctx.strokeStyle = c.border;
+      ctx.lineWidth = 1;
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillStyle = c.muted;
+      [0, 0.5, 1.0, 1.5].forEach(yv => {
+        const py = yOf(yv);
+        ctx.beginPath();
+        ctx.setLineDash(yv === 1.0 ? [4, 4] : []);
+        ctx.moveTo(padL, py);
+        ctx.lineTo(W - padR, py);
+        ctx.stroke();
+        ctx.fillText(yv === 1.0 ? '1.0x' : yv.toFixed(1), 6, py + 4);
+      });
+      ctx.setLineDash([]);
+
+      // X 轴刻度
+      for (let i = 0; i <= 4; i++) {
+        const tv = (tEnd * i) / 4;
+        const px = xOf(tv);
+        ctx.fillText(`${Math.round(tv * 1000)}ms`, px - 14, H - 8);
+      }
+
+      // 参考曲线
+      const refs = [
+        { z: 0.25, color: c.error, alpha: 0.45 },
+        { z: 1.00, color: c.success, alpha: 0.65 },
+        { z: 1.80, color: c.warning, alpha: 0.65 },
+      ];
+      refs.forEach(ref => {
+        ctx.save();
+        ctx.strokeStyle = ref.color;
+        ctx.globalAlpha = ref.alpha;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        for (let i = 0; i <= 200; i++) {
+          const t = (tEnd * i) / 200;
+          const y = stepNorm(t, ref.z, wn);
+          const px = xOf(t), py = yOf(Math.min(yMax, Math.max(0, y)));
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // 当前参数主曲线
+      ctx.strokeStyle = c.c1;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      let peakY = 0, peakT = 0;
+      for (let i = 0; i <= 260; i++) {
+        const t = (tEnd * i) / 260;
+        const y = stepNorm(t, zeta, wn);
+        if (y > peakY) { peakY = y; peakT = t; }
+        const px = xOf(t), py = yOf(Math.min(yMax, Math.max(0, y)));
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // 标出超调峰值点
+      if (peakY > 1.01) {
+        const px = xOf(peakT), py = yOf(Math.min(yMax, peakY));
+        ctx.fillStyle = c.c1;
+        ctx.beginPath();
+        ctx.arc(px, py, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillText(`峰值 ${peakY.toFixed(2)}x`, Math.min(px + 6, W - 95), Math.max(py - 6, 20));
+      }
+    }
+
+    function drawAnim() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = animCanvas.getBoundingClientRect();
+      animCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      animCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const ctx = animCanvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const W = rect.width, H = rect.height;
+      const c = getThemeColors();
+
+      ctx.clearRect(0, 0, W, H);
+      const cy = H * 0.52;
+      const wallX = 36;
+      const nomX = W * 0.46;
+      const maxPix = W * 0.30;
+      const { K, F } = getParams();
+      const xss = Math.max(1e-6, F / K);
+      const massX = nomX + (animX / xss) * maxPix;
+
+      // 主手参考墙（T_teleop）
+      ctx.strokeStyle = c.muted;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(wallX, cy - 48);
+      ctx.lineTo(wallX, cy + 48);
+      ctx.stroke();
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = c.muted;
+      ctx.fillText('T_teleop', wallX - 24, cy - 56);
+
+      // 稳态虚线位置
+      ctx.strokeStyle = c.border;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(nomX + maxPix, cy - 42);
+      ctx.lineTo(nomX + maxPix, cy + 42);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillText('x_∞ = F/K', nomX + maxPix - 26, cy - 48);
+
+      // 弹簧（上方）
+      const springY = cy - 18;
+      const coils = 8;
+      const leftS = wallX, rightS = massX - 26;
+      ctx.strokeStyle = c.c1;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(leftS, springY);
+      for (let i = 1; i <= coils; i++) {
+        const sx = leftS + ((rightS - leftS) * (i - 0.5)) / coils;
+        const sy = springY + (i % 2 === 0 ? -9 : 9);
+        ctx.lineTo(sx, sy);
+      }
+      ctx.lineTo(rightS, springY);
+      ctx.stroke();
+      ctx.fillStyle = c.c1;
+      ctx.fillText('弹簧 K', (leftS + rightS) / 2 - 18, springY - 14);
+
+      // 阻尼器（下方）
+      const dampY = cy + 18;
+      const midD = (leftS + rightS) / 2;
+      ctx.strokeStyle = c.warning;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(leftS, dampY);
+      ctx.lineTo(midD - 10, dampY);
+      ctx.moveTo(midD - 10, dampY - 9);
+      ctx.lineTo(midD + 12, dampY - 9);
+      ctx.moveTo(midD - 10, dampY + 9);
+      ctx.lineTo(midD + 12, dampY + 9);
+      ctx.moveTo(midD - 10, dampY - 9);
+      ctx.lineTo(midD - 10, dampY + 9);
+      ctx.moveTo(midD + 2, dampY - 6);
+      ctx.lineTo(midD + 2, dampY + 6);
+      ctx.moveTo(midD + 2, dampY);
+      ctx.lineTo(rightS, dampY);
+      ctx.stroke();
+      ctx.fillStyle = c.warning;
+      ctx.fillText('阻尼 D', midD - 18, dampY + 24);
+
+      // 质量块 M（T_cmd）
+      ctx.fillStyle = c.card;
+      ctx.strokeStyle = c.fg;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(massX - 26, cy - 32, 52, 64, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.fg;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('M', massX - 6, cy - 2);
+      ctx.font = '12px monospace';
+      ctx.fillStyle = c.muted;
+      ctx.fillText('T_cmd', massX - 18, cy + 16);
+
+      // 外力箭头
+      if (forceOn) {
+        const ax1 = massX + 28, ax2 = Math.min(W - 14, massX + 74);
+        ctx.strokeStyle = c.error;
+        ctx.fillStyle = c.error;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(ax1, cy);
+        ctx.lineTo(ax2, cy);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(ax2, cy);
+        ctx.lineTo(ax2 - 8, cy - 5);
+        ctx.lineTo(ax2 - 8, cy + 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.font = '12px sans-serif';
+        ctx.fillText('F_ext', ax1 + 6, cy - 10);
+      }
+    }
+
+    function applyPreset(name) {
+      if (name === 'trans') {
+        isRotMode = false;
+        slM.min = 0.5; slM.max = 10; slM.step = 0.1; slM.value = 2.0;
+        slD.min = 5; slD.max = 200; slD.step = 1; slD.value = 56;
+        slK.min = 100; slK.max = 2500; slK.step = 20; slK.value = 800;
+        slF.min = 2; slF.max = 60; slF.step = 1; slF.value = 20;
+      } else if (name === 'rot') {
+        isRotMode = true;
+        slM.min = 0.02; slM.max = 1.0; slM.step = 0.02; slM.value = 0.10;
+        slD.min = 0.1; slD.max = 5.0; slD.step = 0.1; slD.value = 1.4;
+        slK.min = 1; slK.max = 30; slK.step = 0.5; slK.value = 5.0;
+        slF.min = 0.1; slF.max = 2.0; slF.step = 0.1; slF.value = 0.5;
+      } else if (name === 'under') {
+        isRotMode = false;
+        slM.min = 0.5; slM.max = 10; slM.step = 0.1; slM.value = 2.0;
+        slD.min = 5; slD.max = 200; slD.step = 1; slD.value = 20;
+        slK.min = 100; slK.max = 2500; slK.step = 20; slK.value = 800;
+        slF.min = 2; slF.max = 60; slF.step = 1; slF.value = 20;
+      } else if (name === 'over') {
+        isRotMode = false;
+        slM.min = 0.5; slM.max = 10; slM.step = 0.1; slM.value = 2.0;
+        slD.min = 5; slD.max = 200; slD.step = 1; slD.value = 144;
+        slK.min = 100; slK.max = 2500; slK.step = 20; slK.value = 800;
+        slF.min = 2; slF.max = 60; slF.step = 1; slF.value = 20;
+      }
+      animX = 0; animV = 0; forceOn = true;
+      redrawAll();
+    }
+
+    function redrawAll() {
+      updateReadouts();
+      drawStepChart();
+      drawAnim();
+    }
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+    [slM, slD, slK, slF].forEach(el => el.addEventListener('input', redrawAll));
+    document.getElementById('btn-impulse').addEventListener('click', () => {
+      forceOn = !forceOn;
+    });
+
+    // 实时弹簧阻尼仿真循环（60fps，内部子步防发散）
+    let lastTs = performance.now();
+    function tick(now) {
+      const dtTotal = Math.min(0.03, (now - lastTs) / 1000);
+      lastTs = now;
+      const { M, D, K, F } = getParams();
+      const f = forceOn ? F : 0;
+      const sub = 8;
+      const dt = dtTotal / sub;
+      for (let i = 0; i < sub; i++) {
+        const a = (f - D * animV - K * animX) / M;
+        animV += a * dt;
+        animX += animV * dt;
+      }
+      drawAnim();
+      requestAnimationFrame(tick);
+    }
+
+    window.addEventListener('resize', redrawAll);
+    window.addEventListener('themechange', redrawAll);
+    applyPreset('trans');
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
